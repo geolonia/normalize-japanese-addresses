@@ -580,7 +580,6 @@ export const getTownRegexPatterns = async (
 
       // 丁目の数字だけの入力 (稲荷元町3 など) で、どの町字か一つに決まるかを調べる
       // 「若水町３丁目」と「若水三丁目」のように数字の表記だけが違う町字も同じものとして数える
-      const canonicalizeNumerals = (name: string) => kan2num(zen2han(name))
       const chomeMatchPattern =
         /([^一二三四五六七八九十0-9０-９]+)([一二三四五六七八九十0-9０-９]+)(丁目?)/
       const chomeKeyCounts = new Map<string, number>()
