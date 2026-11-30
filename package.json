@@ -70,7 +70,7 @@
   },
   "dependencies": {
     "@geolonia/japanese-addresses-v2": "0.0.5",
-    "@geolonia/japanese-numeral": "^1.1.0",
+    "@geolonia/japanese-numeral": "^1.1.1",
     "lru-cache": "^11.5.3",
     "papaparse": "^5.7.0"
   }
