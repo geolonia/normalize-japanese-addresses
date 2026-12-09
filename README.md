@@ -65,7 +65,7 @@ normalize('北海道札幌市西区24-2-2-3-3').then(result => {
 * `3` - 大字・丁目の代表点
 * `8` - 住居表示住所の場合はフロンテージ位置が多い。地番住所の場合は地番の中央点。
 
-`metadata` には、判別できた都道府県 (`prefecture`)・市区町村 (`city`)・町字 (`machiAza`) などの、住所データ ([japanese-addresses-v2](https://github.com/geolonia/japanese-addresses-v2)) の項目がそのまま入っています。町字の `metadata.machiAza.e_stat_key_code` は、町字の代表点を含む e-Stat の「令和2年国勢調査 小地域（町丁・字等別）境界データ」の区域のコードで、e-Stat の小地域の統計や [geolonia/e-stat-boundary-2020](https://github.com/geolonia/e-stat-boundary-2020) の区域の形と結び付けるのに使えます。住所データに値が無い町字では、この項目はありません。
+`metadata` には、判別できた都道府県 (`prefecture`)・市区町村 (`city`)・町字 (`machiAza`) などの、住所データ ([japanese-addresses-v2](https://github.com/geolonia/japanese-addresses-v2)) の項目が入っています（町字の `csv_ranges` と都道府県の `cities` は除きます）。町字の `metadata.machiAza.e_stat_key_code` は、町字の代表点を含む e-Stat の「令和2年国勢調査 小地域（町丁・字等別）境界データ」の区域のコードで、e-Stat の小地域の統計や [geolonia/e-stat-boundary-2020](https://github.com/geolonia/e-stat-boundary-2020) の区域の形と結び付けるのに使えます。住所データに値が無い町字では、この項目はありません。
 
 レベルの上限を設定することも可能です。例えば都道府県名のみを正規化したい場合、`level` オプションで指定することで処理を速くすることができます。
 
