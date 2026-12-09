@@ -3,6 +3,7 @@ import path from 'node:path'
 import os from 'node:os'
 import fs from 'node:fs'
 import assert from 'node:assert'
+import type { MachiAzaApi } from '@geolonia/japanese-addresses-v2'
 import { normalize, config } from '../../src/main-node'
 
 // 住所データ (japanese-addresses-v2) の町字に e_stat_key_code が入っていれば、
@@ -22,10 +23,6 @@ async function download(file: string, destDir: string): Promise<string> {
   return outputFile
 }
 
-type MachiAzaFile = {
-  data: { oaza_cho?: string; chome?: string; e_stat_key_code?: string }[]
-}
-
 describe(`e-Stat の区域コード (e_stat_key_code)`, () => {
   let tmpdir: string
   before(async () => {
@@ -36,7 +33,7 @@ describe(`e-Stat の区域コード (e_stat_key_code)`, () => {
     const taito = await download('ja/東京都/台東区.json', tmpdir)
     const api = JSON.parse(
       await fs.promises.readFile(taito, 'utf8'),
-    ) as MachiAzaFile
+    ) as MachiAzaApi
     for (const ma of api.data) {
       delete ma.e_stat_key_code
       if (ma.oaza_cho === '上野公園') {
