@@ -312,7 +312,7 @@ export const normalize: Normalizer = async (
         .replace(
           /^([0-9]+|[〇一二三四五六七八九十百千]+)丁目?[-－﹣−‐⁃‑‒–—﹘―⎯⏤ーｰ─━]?/,
           (match, num) => {
-            return town.chome ? match : `${kan2num(num)}-`
+            return town?.chome ? match : `${kan2num(num)}-`
           },
         )
         .replace(/([0-9]+)(丁目)/g, (match) => {
