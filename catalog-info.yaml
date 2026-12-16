@@ -1,0 +1,16 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  namespace: geolonia
+  name: normalize-japanese-addresses
+  description: 日本の住所を正規化するライブラリ
+  annotations:
+    github.com/project-slug: geolonia/normalize-japanese-addresses
+  tags: ['library']
+spec:
+  type: 'library'
+  lifecycle: 'production'
+  owner: group:geolonia/address
+  # accessGrants:
+  #   - team: group:geolonia/team-name
+  #     permission: write  # read | triage | write | maintain | admin
