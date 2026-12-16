@@ -610,6 +610,26 @@ export const getTownRegexPatterns = async (
         return !!realTown.csv_ranges
       }
 
+      // 「丁目」等の記載を省略した緩いマッチを許容するかどうか。
+      // データを持たない町丁目でも、数字より前の部分（大日町一丁目 なら 大日町）と
+      // 同じ名前でデータを持つ町丁目が無ければ、緩いマッチで奪われる町丁目は無いので許容する。
+      // 例えば 阿寒町徹別市街地本通２丁目 はデータを持たないが、阿寒町徹別市街地本通 という
+      // 町丁目は無いため、「阿寒町徹別市街地本通2」をより短い 阿寒町徹別 に一致させないよう許容する。
+      const stripAza = (name: string) =>
+        canonicalizeNumerals(name.replace(/大?字/g, ''))
+      const dataTownNames = new Set(
+        towns.filter(hasAddressData).map((t) => stripAza(machiAzaName(t))),
+      )
+      const allowsLenientMatch = (
+        t: SingleMachiAza | (SingleMachiAza & { originalTown: SingleMachiAza }),
+      ) => {
+        if (hasAddressData(t)) return true
+        const name = machiAzaName(t)
+        const numIndex = name.search(/[壱一二三四五六七八九十0-9０-９]/)
+        if (numIndex <= 0) return false
+        return !dataTownNames.has(stripAza(name.slice(0, numIndex)))
+      }
+
       for (const town of towns) {
         {
           const pattern = toRegexPattern(
@@ -676,7 +696,7 @@ export const getTownRegexPatterns = async (
 
                   // 番地・住居表示のデータを持たない町丁目に対しては、「丁目」等の
                   // 記載を省略したハイフン区切りの緩いマッチを許容しない。
-                  const hyphenFallback = hasAddressData(town)
+                  const hyphenFallback = allowsLenientMatch(town)
                     ? '|[-－﹣−‐⁃‑‒–—﹘―⎯⏤ーｰ─━]'
                     : ''
                   // 小字名の末尾に「北」「南」などの方角が続く町丁目に対して、
@@ -688,7 +708,7 @@ export const getTownRegexPatterns = async (
                   const hasTrailingText =
                     offset + match.length < fullString.length
                   const noSeparatorFallback =
-                    hasAddressData(town) && hasTrailingText ? '|' : ''
+                    allowsLenientMatch(town) && hasTrailingText ? '|' : ''
                   const _pattern = `(${patterns.join(
                     '|',
                   )})(${suffixAlternatives}${hyphenFallback}${noSeparatorFallback})`
@@ -716,7 +736,7 @@ export const getTownRegexPatterns = async (
           // 緩いマッチの対象にしない（上の hyphenFallback と同じ理由）。
           if (
             !chomeMatch ||
-            !hasAddressData(town) ||
+            !allowsLenientMatch(town) ||
             !isUnambiguousChome(name, chomeMatch)
           ) {
             continue
@@ -740,7 +760,7 @@ export const getTownRegexPatterns = async (
         const chomeMatch = name.match(chomeMatchPattern)
         if (
           !chomeMatch ||
-          !hasAddressData(town) ||
+          !allowsLenientMatch(town) ||
           !isUnambiguousChome(name, chomeMatch)
         ) {
           continue
