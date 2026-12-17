@@ -65,6 +65,9 @@ const tokyoIslandNames = [
   '母島',
   '大島',
 ]
+const tokyoIslandNamePatterns = tokyoIslandNames.map(
+  (islandName) => new RegExp(`^${toRegexPattern(islandName)}`),
+)
 
 const matchCity = (
   pref: SinglePrefecture,
@@ -78,10 +81,8 @@ const matchCity = (
     }
   }
   if (prefectureName(pref) === '東京都') {
-    for (const islandName of tokyoIslandNames) {
-      const islandMatch = other.match(
-        new RegExp(`^${toRegexPattern(islandName)}`),
-      )
+    for (const pattern of tokyoIslandNamePatterns) {
+      const islandMatch = other.match(pattern)
       if (islandMatch) {
         const rest = other.substring(islandMatch[0].length).trim()
         for (const [_city, pattern] of cityPatterns) {
