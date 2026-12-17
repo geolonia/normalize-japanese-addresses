@@ -1,6 +1,6 @@
 {
   "name": "@geolonia/normalize-japanese-addresses",
-  "version": "3.1.3",
+  "version": "3.2.0",
   "description": "日本の住所を正規化するライブラリ",
   "repository": {
     "type": "git",
@@ -56,7 +56,7 @@
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-prettier": "^5.2.1",
     "eslint-plugin-tsdoc": "^0.5.2",
-    "glob": "^13.0.6",
+    "glob": "^14.0.9",
     "jest-matcher-deep-close-to": "^3.0.2",
     "prettier": "^3.3.3",
     "puppeteer": "^25.16.0",
@@ -70,8 +70,13 @@
   },
   "dependencies": {
     "@geolonia/japanese-addresses-v2": "0.0.5",
-    "@geolonia/japanese-numeral": "^1.1.0",
+    "@geolonia/japanese-numeral": "^1.1.1",
     "lru-cache": "^11.5.3",
     "papaparse": "^5.7.0"
+  },
+  "overrides": {
+    "eslint-plugin-tsdoc": {
+      "@typescript-eslint/utils": "^8.76.0"
+    }
   }
 }
