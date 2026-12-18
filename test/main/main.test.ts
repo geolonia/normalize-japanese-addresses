@@ -379,6 +379,13 @@ describe(`basic tests`, () => {
       assert.strictEqual(res.level, 2)
     })
 
+    test('字が名前の一部の「十文字町」は町を省いても一致する', async () => {
+      const res = await normalize('秋田県横手市十文字1-2')
+      assert.strictEqual(res.city, '横手市')
+      assert.strictEqual(res.town, '十文字町')
+      assert.strictEqual(res.level, 3)
+    })
+
     test('大字の下の小字「字町」は大字だけの入力に一致しない', async () => {
       const res1 = await normalize('宮城県大河原町金ケ瀬１')
       assert.strictEqual(res1.town, '金ケ瀬')
