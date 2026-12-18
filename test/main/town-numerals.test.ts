@@ -62,6 +62,7 @@ test('matches kanji input against numeric town names without changing the return
       ['北千二十三条西', '北1０２3条西', '0004000'],
       ['北1023条西', '北1０２3条西', '0004000'],
       ['北01条東', '北0１条東', '0005000'],
+      ['北1条東', '北0１条東', '0005000'],
     ]) {
       const result = await normalize(`北海道札幌市豊平区${input}`, { level: 3 })
       assert.equal(result.level, 3, input)
