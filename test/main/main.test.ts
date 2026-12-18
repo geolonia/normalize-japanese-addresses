@@ -2,6 +2,7 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert'
 import { normalize } from '../../src/main-node'
 import { assertMatchCloseTo } from '../helpers'
+import { prenormalize } from '../../src/lib/normalizeHelpers'
 
 describe(`basic tests`, () => {
   test('It should get the level `1` with `神奈川県横浜市港北区大豆戸町１７番地１１`', async () => {
@@ -338,5 +339,67 @@ describe(`basic tests`, () => {
         level: 1,
       })
     })
+  })
+
+  describe('番・番地の空白とハイフン処理 (#312)', () => {
+    const cases: [string, string][] = [
+      ['東京都文京区小石川1丁目10番3 1F', '10-3 1F'],
+      ['東京都文京区小石川1丁目10番 - 3号', '10-3'],
+      ['東京都文京区小石川1丁目10番地-3', '10-3'],
+      ['東京都文京区小石川1丁目10番 3', '10-3'],
+      ['東京都文京区小石川1丁目10番地 ー 3号室', '10-3室'],
+      ['東京都文京区小石川1丁目10番\t\t3号', '10-3'],
+    ]
+
+    for (const [input, expectedOther] of cases) {
+      test(JSON.stringify(input), async () => {
+        const res = await normalize(input, { level: 3 })
+        assertMatchCloseTo(res, {
+          pref: '東京都',
+          city: '文京区',
+          town: '小石川一丁目',
+          other: expectedOther,
+          level: 3,
+        })
+      })
+    }
+
+    test('長い空白の連続でもバックトラックで遅延しない', async () => {
+      await normalize('東京都文京区小石川1丁目10番1号')
+      const input = `東京都文京区小石川1丁目10番${'\t'.repeat(16000)}X`
+      const start = performance.now()
+      const res = await normalize(input)
+      const elapsed = performance.now() - start
+
+      assertMatchCloseTo(res, {
+        pref: '東京都',
+        city: '文京区',
+        town: '小石川一丁目',
+        other: '10番 X',
+        level: 3,
+      })
+      assert.ok(
+        elapsed < 500,
+        `expected normalize to complete quickly, took ${elapsed.toFixed(2)}ms`,
+      )
+    })
+
+    for (const [name, make] of [
+      ['番', (n: number) => '番\n'.repeat(n) + 'X'],
+      ['市', (n: number) => '市\n'.repeat(n) + '町X'],
+      ['1', (n: number) => '1\n'.repeat(n) + 'X'],
+    ] as const) {
+      test(`改行の連続でも prenormalize が二次的に遅延しない (${name})`, () => {
+        const input = make(8000)
+        const start = performance.now()
+        const out = prenormalize(input)
+        const elapsed = performance.now() - start
+        assert.strictEqual(out, input)
+        assert.ok(
+          elapsed < 1000,
+          `expected prenormalize to complete quickly, took ${elapsed.toFixed(2)}ms`,
+        )
+      })
+    }
   })
 })
