@@ -151,7 +151,8 @@ const defaultOption = {
 const blockNumberDigits = '[0-9〇一二三四五六七八九十百千]'
 const blockNumberDash = '[-－﹣−‐⁃‑‒–—﹘―⎯⏤ーｰ─━]'
 const leadingBlockNumberSeparator = new RegExp(
-  String.raw`^[のノ](?=\s*${blockNumberDash}?${blockNumberDigits}+\s*(?:$|(?:${blockNumberDash}|の)\s*${blockNumberDigits}|番地?(?=\s|$|${blockNumberDigits}|(?:${blockNumberDash}|の)\s*${blockNumberDigits})|号(?=\s|$)|丁目?(?=\s|$|${blockNumberDash}|${blockNumberDigits})))`,
+  // 空白と「番地」は建物名との境界にもなる。「番」「号」は「一番館」「1号館」と区別する。
+  String.raw`^[のノ](?=\s*${blockNumberDash}?${blockNumberDigits}+(?:\s|$|番地|(?:${blockNumberDash}|の)\s*${blockNumberDigits}|番(?=\s|$|${blockNumberDigits}|(?:${blockNumberDash}|の)\s*${blockNumberDigits})|号(?=\s|$)|丁目?(?=\s|$|${blockNumberDash}|${blockNumberDigits})))`,
 )
 
 const normalizeTownName = async (

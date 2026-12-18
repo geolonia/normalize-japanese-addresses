@@ -200,12 +200,34 @@ describe(`basic tests`, () => {
   })
 
   test('町丁目の直後にある「ノ」で始まる建物名を残す', async () => {
-    for (const name of ['ノースビル', 'ノ一番館', 'ノ1号館']) {
+    for (const name of [
+      'ノースビル',
+      'ノ一番館',
+      'ノ1号館',
+      'ノ2館',
+      'の2番館',
+    ]) {
       const res = await normalize(`東京都文京区小石川1丁目${name}`)
       assert.strictEqual(res.town, '小石川一丁目')
       assert.strictEqual(res.other, name)
       assert.strictEqual(res.addr, undefined)
       assert.strictEqual(res.level, 3)
+    }
+  })
+
+  test('明示的な番地や数字の後の空白で建物名と区切る', async () => {
+    for (const [suffix, expected] of [
+      ['の2番地ノースビル', '2ノースビル'],
+      ['ノ2番地ノースビル', '2ノースビル'],
+      ['の2 ノースビル', '2 ノースビル'],
+      ['の 2　ノースビル', '2 ノースビル'],
+      ['の2番 ノースビル', '2番 ノースビル'],
+    ]) {
+      const res = await normalize(`東京都文京区小石川1丁目${suffix}`, {
+        level: 3,
+      })
+      assert.strictEqual(res.town, '小石川一丁目')
+      assert.strictEqual(res.other, expected, suffix)
     }
   })
 
