@@ -353,13 +353,8 @@ describe(`basic tests`, () => {
       }
     })
 
-    test('宮城県柴田郡大河原町字町 までの場合は字町が補完される', async () => {
-      const addresses = [
-        '宮城県柴田郡大河原町字町',
-        '宮城県大河原町字町',
-        '宮城県柴田郡大河原町字',
-        '宮城県大河原町町',
-      ]
+    test('宮城県柴田郡大河原町字町 の場合は字町に一致する', async () => {
+      const addresses = ['宮城県柴田郡大河原町字町', '宮城県大河原町字町']
       for (const address of addresses) {
         const res = await normalize(address)
         assert.strictEqual(res.pref, '宮城県')
@@ -368,6 +363,29 @@ describe(`basic tests`, () => {
         assert.strictEqual(res.other, '')
         assert.strictEqual(res.level, 3)
       }
+    })
+
+    test('大字のない小字「町」は字町ではなく小字に一致する', async () => {
+      const res = await normalize('宮城県大河原町町')
+      assert.strictEqual(res.city, '柴田郡大河原町')
+      assert.strictEqual(res.town, '町')
+      assert.strictEqual(res.level, 3)
+    })
+
+    test('「字」だけでは字町に一致しない', async () => {
+      const res = await normalize('宮城県柴田郡大河原町字')
+      assert.strictEqual(res.city, '柴田郡大河原町')
+      assert.strictEqual(res.town, undefined)
+      assert.strictEqual(res.level, 2)
+    })
+
+    test('大字の下の小字「字町」は大字だけの入力に一致しない', async () => {
+      const res1 = await normalize('宮城県大河原町金ケ瀬１')
+      assert.strictEqual(res1.town, '金ケ瀬')
+      assert.strictEqual(res1.other, '1')
+      const res2 = await normalize('宮城県大河原町金ケ瀬字町１')
+      assert.strictEqual(res2.town, '金ケ瀬字町')
+      assert.strictEqual(res2.other, '1')
     })
   })
 })
