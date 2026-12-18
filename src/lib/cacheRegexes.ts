@@ -9,7 +9,11 @@ import {
   FetchResponseLike,
   __internals,
 } from '../config'
-import { findKanjiNumbers, kanji2number } from '@geolonia/japanese-numeral'
+import {
+  findKanjiNumbers,
+  kanji2number,
+  number2kanji,
+} from '@geolonia/japanese-numeral'
 import {
   cityName,
   LngLat,
@@ -630,6 +634,14 @@ export const getTownRegexPatterns = async (
         return !dataTownNames.has(stripAza(name.slice(0, numIndex)))
       }
 
+      const exactTownNames = new Set(
+        towns.map((town) =>
+          machiAzaName(town)
+            .replace(/[-－﹣−‐⁃‑‒–—﹘―⎯⏤ーｰ─━]/g, '[-－﹣−‐⁃‑‒–—﹘―⎯⏤ーｰ─━]')
+            .replace(/大?字/g, '(大?字)?'),
+        ),
+      )
+
       for (const town of towns) {
         {
           const pattern = toRegexPattern(
@@ -638,13 +650,17 @@ export const getTownRegexPatterns = async (
               .replace(/[-－﹣−‐⁃‑‒–—﹘―⎯⏤ーｰ─━]/g, '[-－﹣−‐⁃‑‒–—﹘―⎯⏤ーｰ─━]')
               .replace(/大?字/g, '(大?字)?')
               // 以下住所マスターの町丁目に含まれる数字を正規表現に変換する
-              // ABRデータには大文字の数字が含まれている（第１地割、など）ので、数字も一致するようにする
+              // ABR データに含まれる算用数字にも漢数字の入力を許容する
               .replace(
-                /([壱一二三四五六七八九十]+|[１２３４５６７８９０]+)(丁目?|番(町|丁)|番|条|軒|線|(の|ノ)町|地割|号)/g,
-                (match: string, ...rest: unknown[]) => {
+                /([壱一二三四五六七八九十]+|[0-9０-９]+)(丁目?|番(町|丁)|番|条|軒|線|(の|ノ)町|地割|号)/g,
+                (match: string, numeral: string, ...rest: unknown[]) => {
                   const offset = rest[rest.length - 2] as number
                   const fullString = rest[rest.length - 1] as string
                   const patterns = []
+                  const suffix = match.replace(
+                    /^([壱一二三四五六七八九十]+|[0-9０-９]+)/,
+                    '',
+                  )
 
                   patterns.push(
                     match
@@ -659,29 +675,50 @@ export const getTownRegexPatterns = async (
                     patterns.push('一')
                     patterns.push('1')
                     patterns.push('１')
+                  } else if (/^[0-9０-９]+$/.test(numeral)) {
+                    // 混在する全角・半角数字も、数字列全体を正規化する。
+                    const normalizedDigits = zen2han(numeral)
+                    const value = Number(normalizedDigits)
+                    if (!patterns.includes(normalizedDigits)) {
+                      patterns.push(normalizedDigits)
+                    }
+                    if (Number.isSafeInteger(value)) {
+                      const normalizedValue = String(value)
+                      if (
+                        normalizedValue !== normalizedDigits &&
+                        !patterns.includes(normalizedValue)
+                      ) {
+                        patterns.push(normalizedValue)
+                      }
+                      const kanji = number2kanji(value)
+                      const candidateTownName = `${fullString.slice(
+                        0,
+                        offset,
+                      )}${kanji}${suffix}${fullString.slice(offset + match.length)}`
+                      if (
+                        kanji2number(kanji) === value &&
+                        !exactTownNames.has(candidateTownName) &&
+                        !patterns.includes(kanji)
+                      ) {
+                        patterns.push(kanji)
+                      }
+                    }
                   } else {
                     const num = match
                       .replace(/([一二三四五六七八九十]+)/g, (match) => {
                         return kan2num(match)
-                      })
-                      .replace(/([１２３４５６７８９０]+)/g, (match) => {
-                        return kanji2number(match).toString()
                       })
                       .replace(
                         /(丁目?|番(町|丁)|番|条|軒|線|(の|ノ)町|地割|号)/,
                         '',
                       )
 
-                    patterns.push(num.toString()) // 半角アラビア数字
+                    patterns.push(num) // 半角アラビア数字
                   }
 
                   // 数字の後に続く助数詞（丁目・番町・条など）は元の種類と同じもの
                   // のみを許容する。異なる種類の助数詞をまとめて許容してしまうと、
                   // 「三番町」の様な地名が「三条」など全く別の地名にもマッチしてしまう。
-                  const suffix = match.replace(
-                    /^([壱一二三四五六七八九十]+|[１２３４５６７８９０]+)/,
-                    '',
-                  )
                   let suffixAlternatives: string
                   if (/^(丁|町)目?$/.test(suffix)) {
                     suffixAlternatives = '(丁|町)目?'
@@ -715,7 +752,7 @@ export const getTownRegexPatterns = async (
                   // if (city === '下閉伊郡普代村' && town.machiaza_id === '0022000') {
                   //   console.log(_pattern)
                   // }
-                  return _pattern // デバッグのときにめんどくさいので変数に入れる。
+                  return _pattern
                 },
               ),
           )
