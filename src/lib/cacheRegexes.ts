@@ -48,10 +48,69 @@ const cache = new LRUCache({
 /** 初回の要求を含めた試行回数の上限 */
 const MAX_FETCH_ATTEMPTS = 3
 const FETCH_RETRY_BASE_DELAY_MS = 100
+/** `Retry-After` を尊重する場合の待ち時間の上限 */
+const MAX_RETRY_AFTER_MS = 30_000
 /** サーバー側の一過性の不調とは限らないが、時間を置けば解決しうるもの */
 const RETRYABLE_CLIENT_STATUS = new Set([408, 425, 429])
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * `Retry-After` ヘッダーの値をミリ秒に変換する。
+ * 秒数と HTTP-date の両形式を受け付け、解釈できない場合は undefined を返す。
+ *
+ * @internal テスト用に export している
+ */
+export const parseRetryAfterMs = (
+  value: string | null | undefined,
+  now: number = Date.now(),
+): number | undefined => {
+  if (!value) {
+    return undefined
+  }
+  const trimmed = value.trim()
+  if (/^\d+$/.test(trimmed)) {
+    return Number(trimmed) * 1000
+  }
+  // Date.parse は '-5' のような文字列まで解釈してしまうため、
+  // 月名を含む HTTP-date らしい形式だけを受け付ける
+  if (!/[A-Za-z]{3}/.test(trimmed)) {
+    return undefined
+  }
+  const date = Date.parse(trimmed)
+  if (Number.isNaN(date)) {
+    return undefined
+  }
+  return Math.max(0, date - now)
+}
+
+/**
+ * 次の試行までの待ち時間を決める。
+ *
+ * @remarks
+ * 固定のバックオフだと、並列に呼ばれている全ワーカーが揃って同じ
+ * タイミングで再送してしまうため、equal jitter（上限の半分を固定、
+ * 残り半分を乱数）でばらけさせる。429 / 503 に `Retry-After` が
+ * 付いている場合はその値を尊重するが、極端に長い指定で固まらない
+ * よう上限を設ける。
+ *
+ * @internal テスト用に export している
+ */
+export const retryDelayMs = (
+  attempt: number,
+  resp?: FetchResponseLike,
+  random: () => number = Math.random,
+): number => {
+  const cap = FETCH_RETRY_BASE_DELAY_MS * 2 ** (attempt - 1)
+  const jittered = cap / 2 + (random() * cap) / 2
+  if (resp && (resp.status === 429 || resp.status === 503)) {
+    const retryAfter = parseRetryAfterMs(resp.headers?.get('retry-after'))
+    if (typeof retryAfter !== 'undefined') {
+      return Math.max(jittered, Math.min(retryAfter, MAX_RETRY_AFTER_MS))
+    }
+  }
+  return jittered
+}
 
 const isRetryableStatus = (status: number | undefined) => {
   // ステータスコードを返さない実装では一過性かどうかを区別できないため、再試行する
@@ -189,7 +248,7 @@ async function fetchWithRetry<T>(
       if (attempt === MAX_FETCH_ATTEMPTS || !isRetryableError(e)) {
         throw fetchError(input, lastDetail, e)
       }
-      await sleep(FETCH_RETRY_BASE_DELAY_MS * 2 ** (attempt - 1))
+      await sleep(retryDelayMs(attempt))
       continue
     }
 
@@ -206,7 +265,7 @@ async function fetchWithRetry<T>(
         if (attempt === MAX_FETCH_ATTEMPTS) {
           break
         }
-        await sleep(FETCH_RETRY_BASE_DELAY_MS * 2 ** (attempt - 1))
+        await sleep(retryDelayMs(attempt))
         continue
       }
     }
@@ -220,7 +279,7 @@ async function fetchWithRetry<T>(
     if (attempt === MAX_FETCH_ATTEMPTS || !retryable) {
       break
     }
-    await sleep(FETCH_RETRY_BASE_DELAY_MS * 2 ** (attempt - 1))
+    await sleep(retryDelayMs(attempt, resp))
   }
 
   throw fetchError(input, lastDetail, lastCause)
