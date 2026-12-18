@@ -72,9 +72,20 @@ export const parseRetryAfterMs = (
   if (/^\d+$/.test(trimmed)) {
     return Number(trimmed) * 1000
   }
-  // Date.parse は '-5' のような文字列まで解釈してしまうため、
-  // 月名を含む HTTP-date らしい形式だけを受け付ける
-  if (!/[A-Za-z]{3}/.test(trimmed)) {
+  // Date.parse は '-5' や 'December 2099' のような文字列まで解釈して
+  // しまうため、RFC 9110 の HTTP-date 3 形式（IMF-fixdate / RFC 850 /
+  // asctime）に一致するものだけを受け付ける
+  const httpDate =
+    /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/.test(
+      trimmed,
+    ) ||
+    /^(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), \d{2}-(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)-\d{2} \d{2}:\d{2}:\d{2} GMT$/.test(
+      trimmed,
+    ) ||
+    /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [ \d]\d \d{2}:\d{2}:\d{2} \d{4}$/.test(
+      trimmed,
+    )
+  if (!httpDate) {
     return undefined
   }
   const date = Date.parse(trimmed)
@@ -91,8 +102,9 @@ export const parseRetryAfterMs = (
  * 固定のバックオフだと、並列に呼ばれている全ワーカーが揃って同じ
  * タイミングで再送してしまうため、equal jitter（上限の半分を固定、
  * 残り半分を乱数）でばらけさせる。429 / 503 に `Retry-After` が
- * 付いている場合はその値を尊重するが、極端に長い指定で固まらない
- * よう上限を設ける。
+ * 付いている場合はその値を下限として jitter 分を上乗せする
+ * （下限ちょうどに揃うと分散が消えるため）。極端に長い指定で
+ * 固まらないよう上限を設けるが、上限に達した場合は分散しない。
  *
  * @internal テスト用に export している
  */
@@ -102,11 +114,15 @@ export const retryDelayMs = (
   random: () => number = Math.random,
 ): number => {
   const cap = FETCH_RETRY_BASE_DELAY_MS * 2 ** (attempt - 1)
-  const jittered = cap / 2 + (random() * cap) / 2
+  const jitter = (random() * cap) / 2
+  const jittered = cap / 2 + jitter
   if (resp && (resp.status === 429 || resp.status === 503)) {
     const retryAfter = parseRetryAfterMs(resp.headers?.get('retry-after'))
     if (typeof retryAfter !== 'undefined') {
-      return Math.max(jittered, Math.min(retryAfter, MAX_RETRY_AFTER_MS))
+      return Math.min(
+        MAX_RETRY_AFTER_MS,
+        Math.max(jittered, retryAfter + jitter),
+      )
     }
   }
   return jittered

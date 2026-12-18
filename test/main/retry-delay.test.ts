@@ -35,18 +35,29 @@ describe(`リトライの待ち時間`, () => {
     )
   })
 
-  test(`429 の Retry-After（秒数）を尊重する`, () => {
+  test(`429 の Retry-After（秒数）を下限として jitter を上乗せする`, () => {
     assert.strictEqual(
       retryDelayMs(1, respWith(429, '2'), () => 0),
       2000,
     )
+    // 下限ちょうどに全ワーカーが揃わないよう、jitter 分だけばらける
+    assert.strictEqual(
+      retryDelayMs(1, respWith(429, '2'), () => 1),
+      2050,
+    )
   })
 
-  test(`503 の Retry-After（HTTP-date）を尊重する`, () => {
-    const date = new Date(Date.now() + 3000).toUTCString()
-    const delay = retryDelayMs(1, respWith(503, date), () => 0)
-    // 秒単位に丸められるため、多少の誤差を許容する
-    assert.ok(delay > 2000 && delay <= 3000, `delay=${delay}`)
+  test(`Retry-After（HTTP-date）を固定した現在時刻で解釈する`, () => {
+    const now = Date.parse('Wed, 21 Oct 2015 07:28:00 GMT')
+    assert.strictEqual(
+      parseRetryAfterMs('Wed, 21 Oct 2015 07:28:03 GMT', now),
+      3000,
+    )
+    // 過去の HTTP-date は 0 になる
+    assert.strictEqual(
+      parseRetryAfterMs('Wed, 21 Oct 2015 07:27:00 GMT', now),
+      0,
+    )
   })
 
   test(`Retry-After が長すぎる場合は上限で打ち切る`, () => {
@@ -71,5 +82,7 @@ describe(`リトライの待ち時間`, () => {
     assert.strictEqual(parseRetryAfterMs(null), undefined)
     assert.strictEqual(parseRetryAfterMs(''), undefined)
     assert.strictEqual(parseRetryAfterMs('-5'), undefined)
+    // HTTP-date の形式でない日付らしい文字列は受け付けない
+    assert.strictEqual(parseRetryAfterMs('December 2099'), undefined)
   })
 })
