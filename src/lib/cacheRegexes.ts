@@ -634,6 +634,14 @@ export const getTownRegexPatterns = async (
         return !dataTownNames.has(stripAza(name.slice(0, numIndex)))
       }
 
+      const exactTownNames = new Set(
+        towns.map((town) =>
+          machiAzaName(town)
+            .replace(/[-－﹣−‐⁃‑‒–—﹘―⎯⏤ーｰ─━]/g, '[-－﹣−‐⁃‑‒–—﹘―⎯⏤ーｰ─━]')
+            .replace(/大?字/g, '(大?字)?'),
+        ),
+      )
+
       for (const town of towns) {
         {
           const pattern = toRegexPattern(
@@ -649,6 +657,10 @@ export const getTownRegexPatterns = async (
                   const offset = rest[rest.length - 2] as number
                   const fullString = rest[rest.length - 1] as string
                   const patterns = []
+                  const suffix = match.replace(
+                    /^([壱一二三四五六七八九十]+|[0-9０-９]+)/,
+                    '',
+                  )
 
                   patterns.push(
                     match
@@ -679,8 +691,13 @@ export const getTownRegexPatterns = async (
                         patterns.push(normalizedValue)
                       }
                       const kanji = number2kanji(value)
+                      const candidateTownName = `${fullString.slice(
+                        0,
+                        offset,
+                      )}${kanji}${suffix}${fullString.slice(offset + match.length)}`
                       if (
                         kanji2number(kanji) === value &&
+                        !exactTownNames.has(candidateTownName) &&
                         !patterns.includes(kanji)
                       ) {
                         patterns.push(kanji)
@@ -702,10 +719,6 @@ export const getTownRegexPatterns = async (
                   // 数字の後に続く助数詞（丁目・番町・条など）は元の種類と同じもの
                   // のみを許容する。異なる種類の助数詞をまとめて許容してしまうと、
                   // 「三番町」の様な地名が「三条」など全く別の地名にもマッチしてしまう。
-                  const suffix = match.replace(
-                    /^([壱一二三四五六七八九十]+|[0-9０-９]+)/,
-                    '',
-                  )
                   let suffixAlternatives: string
                   if (/^(丁|町)目?$/.test(suffix)) {
                     suffixAlternatives = '(丁|町)目?'
