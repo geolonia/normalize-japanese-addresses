@@ -2,6 +2,7 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert'
 import { normalize } from '../../src/main-node'
 import { assertMatchCloseTo } from '../helpers'
+import { prenormalize } from '../../src/lib/normalizeHelpers'
 
 describe(`basic tests`, () => {
   test('It should get the level `1` with `神奈川県横浜市港北区大豆戸町１７番地１１`', async () => {
@@ -382,5 +383,23 @@ describe(`basic tests`, () => {
         `expected normalize to complete quickly, took ${elapsed.toFixed(2)}ms`,
       )
     })
+
+    for (const [name, make] of [
+      ['番', (n: number) => '番\n'.repeat(n) + 'X'],
+      ['市', (n: number) => '市\n'.repeat(n) + '町X'],
+      ['1', (n: number) => '1\n'.repeat(n) + 'X'],
+    ] as const) {
+      test(`改行の連続でも prenormalize が二次的に遅延しない (${name})`, () => {
+        const input = make(8000)
+        const start = performance.now()
+        const out = prenormalize(input)
+        const elapsed = performance.now() - start
+        assert.strictEqual(out, input)
+        assert.ok(
+          elapsed < 1000,
+          `expected prenormalize to complete quickly, took ${elapsed.toFixed(2)}ms`,
+        )
+      })
+    }
   })
 })
