@@ -9,7 +9,11 @@ import {
   FetchResponseLike,
   __internals,
 } from '../config'
-import { findKanjiNumbers, kanji2number } from '@geolonia/japanese-numeral'
+import {
+  findKanjiNumbers,
+  kanji2number,
+  number2kanji,
+} from '@geolonia/japanese-numeral'
 import {
   cityName,
   LngLat,
@@ -592,10 +596,29 @@ export const getTownRegexPatterns = async (
               .replace(/[-－﹣−‐⁃‑‒–—﹘―⎯⏤ーｰ─━]/g, '[-－﹣−‐⁃‑‒–—﹘―⎯⏤ーｰ─━]')
               .replace(/大?字/g, '(大?字)?')
               // 以下住所マスターの町丁目に含まれる数字を正規表現に変換する
-              // ABRデータには大文字の数字が含まれている（第１地割、など）ので、数字も一致するようにする
+              // ABR データに含まれる算用数字にも漢数字の入力を許容する
               .replace(
-                /([壱一二三四五六七八九十]+|[１２３４５６７８９０]+)(丁目?|番(町|丁)|条|軒|線|(の|ノ)町|地割|号)/g,
-                (match: string) => {
+                /([壱一二三四五六七八九十]+|[0-9０-９]+)(丁目?|番(町|丁)|条|軒|線|(の|ノ)町|地割|号)/g,
+                (match: string, numeral: string, suffix: string) => {
+                  const digits = /^[0-9０-９]+$/.test(numeral)
+                    ? zen2han(numeral)
+                    : undefined
+                  const value = Number(digits)
+                  let kanjiAlternative = ''
+                  if (Number.isSafeInteger(value) && String(value) === digits) {
+                    const kanji = number2kanji(value)
+                    // 異なる助数詞には漢数字の候補を広げない。
+                    if (kanji2number(kanji) === value) {
+                      kanjiAlternative = `|${kanji}${suffix}`
+                    }
+                  }
+                  // 半角数字を含む町字は従来の候補を保ち、漢数字だけを追加する。
+                  if (/[0-9]/.test(numeral)) {
+                    return kanjiAlternative
+                      ? `(${match}${kanjiAlternative})`
+                      : match
+                  }
+
                   const patterns = []
 
                   patterns.push(
@@ -634,7 +657,9 @@ export const getTownRegexPatterns = async (
                   // if (city === '下閉伊郡普代村' && town.machiaza_id === '0022000') {
                   //   console.log(_pattern)
                   // }
-                  return _pattern // デバッグのときにめんどくさいので変数に入れる。
+                  return kanjiAlternative
+                    ? `(${_pattern}${kanjiAlternative})`
+                    : _pattern
                 },
               ),
           )
