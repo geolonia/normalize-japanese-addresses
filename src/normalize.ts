@@ -154,7 +154,8 @@ const normalizeTownName = async (
   city: SingleCity,
   apiVersion: number,
 ) => {
-  input = input.trim().replace(/^(大字|字)/, '')
+  const literal = input.trim().replace(/^大字/, '')
+  const stripped = literal.replace(/^字/, '')
   const townPatterns = await getTownRegexPatterns(pref, city, apiVersion)
 
   const regexPrefixes = ['^']
@@ -163,18 +164,30 @@ const normalizeTownName = async (
     regexPrefixes.push('.*')
   }
 
-  for (const regexPrefix of regexPrefixes) {
-    for (const [town, pattern] of townPatterns) {
-      const regex = new RegExp(`${regexPrefix}${pattern}`)
-      const match = input.match(regex)
-      if (match) {
-        return {
-          town,
-          other: input.substring(match[0].length),
-        }
+  const find = (s: string) => {
+    for (const regexPrefix of regexPrefixes) {
+      for (const [town, pattern] of townPatterns) {
+        const match = s.match(new RegExp(`${regexPrefix}${pattern}`))
+        if (match) return { town, other: s.substring(match[0].length) }
       }
     }
+    return undefined
   }
+
+  // 先頭の「字」を残したまま一致する町字 (字町 など) を優先する。
+  // ただし、字を取った方が住所データを持つ町字に一致するなら (字古波蔵 → 古波蔵一丁目) そちらを採る。
+  const literalMatch = find(literal)
+  if (stripped === literal) return literalMatch
+  const strippedMatch = find(stripped)
+  if (!literalMatch) return strippedMatch
+  if (
+    strippedMatch &&
+    !literalMatch.town.csv_ranges &&
+    strippedMatch.town.csv_ranges
+  ) {
+    return strippedMatch
+  }
+  return literalMatch
 }
 
 type NormalizedAddrPart = {
@@ -285,7 +298,8 @@ export const normalize: Normalizer = async (
     }
   }
 
-  if (!pref) {
+  other = other.trim()
+  if (!pref && other.length > 0) {
     // 都道府県名が省略されている
     const matched: {
       pref: SinglePrefecture
@@ -293,7 +307,6 @@ export const normalize: Normalizer = async (
       other: string
     }[] = []
     for (const _pref of prefectures.data) {
-      other = other.trim()
       const cityMatch = matchCity(_pref, other)
       if (cityMatch) {
         matched.push({
@@ -326,8 +339,8 @@ export const normalize: Normalizer = async (
     }
   }
 
-  if (pref && option.level >= 2) {
-    other = other.trim()
+  other = other.trim()
+  if (pref && option.level >= 2 && other.length > 0) {
     const cityMatch = matchCity(pref, other)
     if (cityMatch) {
       city = cityMatch.city
@@ -337,7 +350,8 @@ export const normalize: Normalizer = async (
   }
 
   // 町丁目以降の正規化
-  if (pref && city && option.level >= 3) {
+  other = other.trim()
+  if (pref && city && option.level >= 3 && other.length > 0) {
     const normalized = await normalizeTownName(other, pref, city, apiVersion)
     if (normalized) {
       town = normalized.town
