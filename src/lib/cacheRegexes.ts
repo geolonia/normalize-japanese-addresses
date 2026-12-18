@@ -612,8 +612,8 @@ export const getTownRegexPatterns = async (
                       kanjiAlternative = `|${kanji}${suffix}`
                     }
                   }
-                  // 半角数字を含む町字は従来の候補を保ち、漢数字だけを追加する。
-                  if (/[0-9]/.test(numeral)) {
+                  // 半角数字だけの町字は従来の候補を保ち、漢数字だけを追加する。
+                  if (/^[0-9]+$/.test(numeral)) {
                     return kanjiAlternative
                       ? `(${match}${kanjiAlternative})`
                       : match
