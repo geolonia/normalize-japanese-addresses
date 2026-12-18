@@ -218,6 +218,16 @@ describe(`basic tests`, () => {
     }
   })
 
+  test('町丁目と番地の区切りを両方含む住所も照合する', async () => {
+    for (const suffix of ['番-3号', '番地-3号', '番地の3']) {
+      const res = await normalize(`東京都文京区小石川1丁目の2${suffix}`)
+      assert.strictEqual(res.town, '小石川一丁目')
+      assert.strictEqual(res.addr, '2-3')
+      assert.strictEqual(res.other, '')
+      assert.strictEqual(res.level, 8)
+    }
+  })
+
   test('町丁目の区切りと番地の間の空白やハイフンを許容する', async () => {
     for (const [suffix, other] of [
       ['の 2', '2'],

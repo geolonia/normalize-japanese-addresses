@@ -151,7 +151,7 @@ const defaultOption = {
 const blockNumberDigits = '[0-9〇一二三四五六七八九十百千]'
 const blockNumberDash = '[-－﹣−‐⁃‑‒–—﹘―⎯⏤ーｰ─━]'
 const leadingBlockNumberSeparator = new RegExp(
-  String.raw`^[のノ](?=\s*${blockNumberDash}?${blockNumberDigits}+\s*(?:$|(?:${blockNumberDash}|の)\s*${blockNumberDigits}|番地?(?=\s|$|${blockNumberDigits})|号(?=\s|$)|丁目?(?=\s|$|${blockNumberDash}|${blockNumberDigits})))`,
+  String.raw`^[のノ](?=\s*${blockNumberDash}?${blockNumberDigits}+\s*(?:$|(?:${blockNumberDash}|の)\s*${blockNumberDigits}|番地?(?=\s|$|${blockNumberDigits}|(?:${blockNumberDash}|の)\s*${blockNumberDigits})|号(?=\s|$)|丁目?(?=\s|$|${blockNumberDash}|${blockNumberDigits})))`,
 )
 
 const normalizeTownName = async (
