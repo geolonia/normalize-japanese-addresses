@@ -15,7 +15,7 @@ async function download(file: string) {
 
 // 新しい住所データでは、旭市の大字「ニ」が「ニ字町」「ニ字駒形」などの小字に分かれ、
 // 小字のない「ニ」の町字がなくなる (#260)。
-// その形を再現するため、旭市の町字一覧を書き換えたデータを file:// で読ませる。
+// その形を再現するため、旭市の町字一覧を固定したデータを file:// で読ませる。
 describe(`小字だけに分かれた大字 (#260)`, () => {
   let tmpdir: string
   const originalApi = config.japaneseAddressesApi
@@ -28,20 +28,16 @@ describe(`小字だけに分かれた大字 (#260)`, () => {
     }
     await write('ja.json', await download('ja.json'))
 
-    const api = JSON.parse(await download('ja/千葉県/旭市.json'))
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const ni = api.data.find((t: any) => t.oaza_cho === 'ニ' && !t.koaza)
-    assert.ok(ni, '旭市ニ が元データにありません')
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    api.data = api.data.filter((t: any) => t !== ni)
-    ;['字町', '字駒形'].forEach((koaza, i) => {
-      api.data.push({
-        machiaza_id: `${ni.machiaza_id.slice(0, 4)}${String(i + 1).padStart(3, '0')}`,
-        oaza_cho: 'ニ',
-        koaza,
-        point: ni.point,
-      })
-    })
+    // 旭市の町字一覧は配信データに依存させず、「ニ」が小字だけに分かれた形で固定する。
+    // 配信データが同じ形に更新されても、このテストはそのまま動く。
+    const point = [140.629849, 35.720513]
+    const api = {
+      meta: { updated: 1735102670 },
+      data: [
+        { machiaza_id: '0043001', oaza_cho: 'ニ', koaza: '字町', point },
+        { machiaza_id: '0043002', oaza_cho: 'ニ', koaza: '字駒形', point },
+      ],
+    }
     await write('ja/千葉県/旭市.json', JSON.stringify(api))
 
     config.japaneseAddressesApi = `file://${tmpdir}/ja`
