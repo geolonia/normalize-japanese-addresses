@@ -30,6 +30,11 @@ export type FetchResponseLike = {
    * 失敗が決定的な実装では false を指定する。
    */
   retryable?: boolean
+  /**
+   * 応答ヘッダー。429 / 503 の `Retry-After` を読むために使う。
+   * ヘッダーの概念が無い実装では省略できる。
+   */
+  headers?: { get: (name: string) => string | null }
 }
 
 export type FetchLike = (
