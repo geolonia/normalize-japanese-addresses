@@ -74,22 +74,89 @@ export const parseRetryAfterMs = (
   }
   // Date.parse は '-5' や 'December 2099' のような文字列まで解釈して
   // しまうため、RFC 9110 の HTTP-date 3 形式（IMF-fixdate / RFC 850 /
-  // asctime）に一致するものだけを受け付ける
-  const httpDate =
-    /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/.test(
-      trimmed,
-    ) ||
-    /^(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), \d{2}-(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)-\d{2} \d{2}:\d{2}:\d{2} GMT$/.test(
-      trimmed,
-    ) ||
-    /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [ \d]\d \d{2}:\d{2}:\d{2} \d{4}$/.test(
-      trimmed,
-    )
-  if (!httpDate) {
+  // asctime）に一致するものだけを受け付ける。asctime 形式には
+  // タイムゾーンが無いが RFC 9110 では UTC として扱うため、
+  // Date.parse（ローカル時刻として解釈する）には渡さず、
+  // 3 形式とも UTC で組み立てる
+  const months: Record<string, number> = {
+    Jan: 0,
+    Feb: 1,
+    Mar: 2,
+    Apr: 3,
+    May: 4,
+    Jun: 5,
+    Jul: 6,
+    Aug: 7,
+    Sep: 8,
+    Oct: 9,
+    Nov: 10,
+    Dec: 11,
+  }
+  const month = '(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)'
+  const time = '(\\d{2}):(\\d{2}):(\\d{2})'
+  const imf = trimmed.match(
+    new RegExp(
+      `^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), (\\d{2}) ${month} (\\d{4}) ${time} GMT$`,
+    ),
+  )
+  const rfc850 = trimmed.match(
+    new RegExp(
+      `^(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), (\\d{2})-${month}-(\\d{2}) ${time} GMT$`,
+    ),
+  )
+  const asctime = trimmed.match(
+    new RegExp(
+      `^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) ${month} ([ \\d]\\d) ${time} (\\d{4})$`,
+    ),
+  )
+  let day: number, mon: number, year: number
+  let hour: number, minute: number, second: number
+  if (imf) {
+    ;[, day, mon, year, hour, minute, second] = [
+      imf[0],
+      Number(imf[1]),
+      months[imf[2]],
+      Number(imf[3]),
+      Number(imf[4]),
+      Number(imf[5]),
+      Number(imf[6]),
+    ]
+  } else if (rfc850) {
+    const yy = Number(rfc850[3])
+    ;[, day, mon, year, hour, minute, second] = [
+      rfc850[0],
+      Number(rfc850[1]),
+      months[rfc850[2]],
+      yy <= 49 ? 2000 + yy : 1900 + yy,
+      Number(rfc850[4]),
+      Number(rfc850[5]),
+      Number(rfc850[6]),
+    ]
+  } else if (asctime) {
+    ;[, mon, day, hour, minute, second, year] = [
+      asctime[0],
+      months[asctime[1]],
+      Number(asctime[2]),
+      Number(asctime[3]),
+      Number(asctime[4]),
+      Number(asctime[5]),
+      Number(asctime[6]),
+    ]
+  } else {
     return undefined
   }
-  const date = Date.parse(trimmed)
-  if (Number.isNaN(date)) {
+  const date = Date.UTC(year, mon, day, hour, minute, second)
+  const parsed = new Date(date)
+  // 2 月 31 日のような実在しない日付や範囲外の時刻は、Date.UTC が
+  // 翌月・翌日へ繰り上げてしまうため、組み立て結果と突き合わせて弾く
+  if (
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== mon ||
+    parsed.getUTCDate() !== day ||
+    parsed.getUTCHours() !== hour ||
+    parsed.getUTCMinutes() !== minute ||
+    parsed.getUTCSeconds() !== second
+  ) {
     return undefined
   }
   return Math.max(0, date - now)

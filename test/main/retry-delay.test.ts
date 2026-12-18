@@ -58,6 +58,13 @@ describe(`リトライの待ち時間`, () => {
       parseRetryAfterMs('Wed, 21 Oct 2015 07:27:00 GMT', now),
       0,
     )
+    // asctime 形式（タイムゾーンなし）も UTC として解釈する
+    assert.strictEqual(parseRetryAfterMs('Wed Oct 21 07:28:03 2015', now), 3000)
+    // RFC 850 形式も受け付ける
+    assert.strictEqual(
+      parseRetryAfterMs('Wednesday, 21-Oct-15 07:28:03 GMT', now),
+      3000,
+    )
   })
 
   test(`Retry-After が長すぎる場合は上限で打ち切る`, () => {
@@ -84,5 +91,14 @@ describe(`リトライの待ち時間`, () => {
     assert.strictEqual(parseRetryAfterMs('-5'), undefined)
     // HTTP-date の形式でない日付らしい文字列は受け付けない
     assert.strictEqual(parseRetryAfterMs('December 2099'), undefined)
+    // 形式は合っていても実在しない日付・範囲外の時刻は受け付けない
+    assert.strictEqual(
+      parseRetryAfterMs('Mon, 31 Feb 2099 00:00:00 GMT'),
+      undefined,
+    )
+    assert.strictEqual(
+      parseRetryAfterMs('Wed, 21 Oct 2015 24:00:00 GMT'),
+      undefined,
+    )
   })
 })
