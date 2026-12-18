@@ -542,6 +542,9 @@ export const getTownRegexPatterns = async (
         if (originalTown.indexOf('町') === -1) continue
         const townAbbr = originalTown.replace(/(?!^町)町/g, '') // NOTE: 冒頭の「町」は明らかに省略するべきではないので、除外
         if (
+          // 「字町」「ニ字町」のように、字の後が「町」だけの場合、町を省くと「字」「ニ字」になり、
+          // 正規表現では字が省略可能なため、空文字や大字名だけに一致してしまう (#260)
+          !/字$/.test(townAbbr) &&
           !isKyoto && // 京都は通り名削除の処理があるため、意図しないマッチになるケースがある。これを除く
           !townSet.has(townAbbr) &&
           !townSet.has(`大字${townAbbr}`) && // 大字は省略されるため、大字〇〇と〇〇町がコンフリクトする。このケースを除外
