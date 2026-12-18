@@ -18,6 +18,7 @@ async function download(file: string) {
 // その形を再現するため、旭市の町字一覧を書き換えたデータを file:// で読ませる。
 describe(`小字だけに分かれた大字 (#260)`, () => {
   let tmpdir: string
+  const originalApi = config.japaneseAddressesApi
   before(async () => {
     tmpdir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'koaza-only-'))
     const write = async (file: string, body: string) => {
@@ -47,6 +48,7 @@ describe(`小字だけに分かれた大字 (#260)`, () => {
   })
 
   after(async () => {
+    config.japaneseAddressesApi = originalApi
     await fs.promises.rm(tmpdir, { recursive: true, force: true })
   })
 

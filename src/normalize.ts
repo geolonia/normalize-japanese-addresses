@@ -176,12 +176,18 @@ const normalizeTownName = async (
 
   // 先頭の「字」を残したまま一致する町字 (字町 など) を優先する。
   // ただし、字を取った方が住所データを持つ町字に一致するなら (字古波蔵 → 古波蔵一丁目) そちらを採る。
-  const a = find(literal)
-  if (stripped === literal) return a
-  const b = find(stripped)
-  if (!a) return b
-  if (b && !a.town.csv_ranges && b.town.csv_ranges) return b
-  return a
+  const literalMatch = find(literal)
+  if (stripped === literal) return literalMatch
+  const strippedMatch = find(stripped)
+  if (!literalMatch) return strippedMatch
+  if (
+    strippedMatch &&
+    !literalMatch.town.csv_ranges &&
+    strippedMatch.town.csv_ranges
+  ) {
+    return strippedMatch
+  }
+  return literalMatch
 }
 
 type NormalizedAddrPart = {
