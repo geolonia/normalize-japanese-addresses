@@ -339,4 +339,48 @@ describe(`basic tests`, () => {
       })
     })
   })
+
+  describe('番・番地の空白とハイフン処理 (#312)', () => {
+    const cases: [string, string][] = [
+      ['東京都文京区小石川1丁目10番3 1F', '10-3 1F'],
+      ['東京都文京区小石川1丁目10番 - 3号', '10-3'],
+      ['東京都文京区小石川1丁目10番地-3', '10-3'],
+      ['東京都文京区小石川1丁目10番 3', '10-3'],
+      ['東京都文京区小石川1丁目10番地 ー 3号室', '10-3室'],
+      ['東京都文京区小石川1丁目10番\t\t3号', '10-3'],
+    ]
+
+    for (const [input, expectedOther] of cases) {
+      test(JSON.stringify(input), async () => {
+        const res = await normalize(input, { level: 3 })
+        assertMatchCloseTo(res, {
+          pref: '東京都',
+          city: '文京区',
+          town: '小石川一丁目',
+          other: expectedOther,
+          level: 3,
+        })
+      })
+    }
+
+    test('長い空白の連続でもバックトラックで遅延しない', async () => {
+      await normalize('東京都文京区小石川1丁目10番1号')
+      const input = `東京都文京区小石川1丁目10番${'\t'.repeat(16000)}X`
+      const start = performance.now()
+      const res = await normalize(input)
+      const elapsed = performance.now() - start
+
+      assertMatchCloseTo(res, {
+        pref: '東京都',
+        city: '文京区',
+        town: '小石川一丁目',
+        other: '10番 X',
+        level: 3,
+      })
+      assert.ok(
+        elapsed < 500,
+        `expected normalize to complete quickly, took ${elapsed.toFixed(2)}ms`,
+      )
+    })
+  })
 })

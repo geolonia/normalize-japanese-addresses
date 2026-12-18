@@ -11,8 +11,7 @@ export function prenormalize(input: string): string {
   return (
     input
       .normalize('NFC')
-      .replace(/　/g, ' ')
-      .replace(/ +/g, ' ')
+      .replace(/\s+/g, ' ')
       .replace(/([０-９Ａ-Ｚａ-ｚ]+)/g, (match) => {
         // 全角のアラビア数字は問答無用で半角にする
         return zen2han(match)
