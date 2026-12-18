@@ -199,6 +199,22 @@ describe(`basic tests`, () => {
     assert.strictEqual(res.other, 'ビル名')
   })
 
+  test('町丁目の直後にある「ノ」で始まる建物名を残す', async () => {
+    const res = await normalize('東京都文京区小石川1丁目ノースビル')
+    assert.strictEqual(res.town, '小石川一丁目')
+    assert.strictEqual(res.other, 'ノースビル')
+    assert.strictEqual(res.level, 3)
+  })
+
+  test('町丁目に続く番地の区切りとして「の」「ノ」を扱う', async () => {
+    for (const suffix of ['ノ2-3', 'の二番三号']) {
+      const res = await normalize(`東京都文京区小石川1丁目${suffix}`)
+      assert.strictEqual(res.town, '小石川一丁目')
+      assert.strictEqual(res.addr, '2-3')
+      assert.strictEqual(res.other, '')
+    }
+  })
+
   describe('旧漢字対応', () => {
     test('亞 -> 亜', async () => {
       const addresses = ['宮城県大崎市古川大崎東亞', '宮城県大崎市古川大崎東亜']
