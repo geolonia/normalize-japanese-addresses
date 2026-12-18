@@ -154,7 +154,8 @@ const normalizeTownName = async (
   city: SingleCity,
   apiVersion: number,
 ) => {
-  input = input.trim().replace(/^(大字|字)/, '')
+  const literal = input.trim().replace(/^大字/, '')
+  const stripped = literal.replace(/^字/, '')
   const townPatterns = await getTownRegexPatterns(pref, city, apiVersion)
 
   const regexPrefixes = ['^']
@@ -163,18 +164,24 @@ const normalizeTownName = async (
     regexPrefixes.push('.*')
   }
 
-  for (const regexPrefix of regexPrefixes) {
-    for (const [town, pattern] of townPatterns) {
-      const regex = new RegExp(`${regexPrefix}${pattern}`)
-      const match = input.match(regex)
-      if (match) {
-        return {
-          town,
-          other: input.substring(match[0].length),
-        }
+  const find = (s: string) => {
+    for (const regexPrefix of regexPrefixes) {
+      for (const [town, pattern] of townPatterns) {
+        const match = s.match(new RegExp(`${regexPrefix}${pattern}`))
+        if (match) return { town, other: s.substring(match[0].length) }
       }
     }
+    return undefined
   }
+
+  // 先頭の「字」を残したまま一致する町字 (字町 など) を優先する。
+  // ただし、字を取った方が住所データを持つ町字に一致するなら (字古波蔵 → 古波蔵一丁目) そちらを採る。
+  const a = find(literal)
+  if (stripped === literal) return a
+  const b = find(stripped)
+  if (!a) return b
+  if (b && !a.town.csv_ranges && b.town.csv_ranges) return b
+  return a
 }
 
 type NormalizedAddrPart = {
