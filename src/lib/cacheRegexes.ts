@@ -638,11 +638,13 @@ export const getTownRegexPatterns = async (
                     // 混在する全角・半角数字も、数字列全体を正規化する。
                     const normalizedDigits = zen2han(numeral)
                     const value = Number(normalizedDigits)
-                    patterns.push(
-                      Number.isSafeInteger(value)
-                        ? String(value)
-                        : normalizedDigits,
-                    )
+                    patterns.push(normalizedDigits)
+                    if (Number.isSafeInteger(value)) {
+                      const normalizedValue = String(value)
+                      if (normalizedValue !== normalizedDigits) {
+                        patterns.push(normalizedValue)
+                      }
+                    }
                   } else {
                     const num = match
                       .replace(/([一二三四五六七八九十]+)/g, (match) => {
