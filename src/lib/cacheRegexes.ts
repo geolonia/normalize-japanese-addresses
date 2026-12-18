@@ -123,11 +123,17 @@ export const parseRetryAfterMs = (
     ]
   } else if (rfc850) {
     const yy = Number(rfc850[3])
+    // RFC 9110 §5.6.7: 2 桁年は、50 年を超えて未来になる場合に
+    // 同じ下 2 桁の直近の過去年として解釈する。固定窓にすると
+    // 窓の境界を過ぎた時点で未来の日付を過去に読み違えるため、
+    // 現在時刻を基準に解決する
+    const nowYear = new Date(now).getUTCFullYear()
+    const resolvedYear = Math.floor((nowYear + 50 - yy) / 100) * 100 + yy
     ;[, day, mon, year, hour, minute, second] = [
       rfc850[0],
       Number(rfc850[1]),
       months[rfc850[2]],
-      yy <= 49 ? 2000 + yy : 1900 + yy,
+      resolvedYear,
       Number(rfc850[4]),
       Number(rfc850[5]),
       Number(rfc850[6]),
@@ -145,8 +151,14 @@ export const parseRetryAfterMs = (
   } else {
     return undefined
   }
-  const date = Date.UTC(year, mon, day, hour, minute, second)
-  const parsed = new Date(date)
+  // 閏秒（秒 60）は RFC 9110 で有効な時刻だが Date.UTC は翌分へ
+  // 繰り上げてしまうため、59 秒として検証し結果に 1000ms を加える
+  const leapSecond = second === 60
+  const checkedSecond = leapSecond ? 59 : second
+  const date =
+    Date.UTC(year, mon, day, hour, minute, checkedSecond) +
+    (leapSecond ? 1000 : 0)
+  const parsed = new Date(Date.UTC(year, mon, day, hour, minute, checkedSecond))
   // 2 月 31 日のような実在しない日付や範囲外の時刻は、Date.UTC が
   // 翌月・翌日へ繰り上げてしまうため、組み立て結果と突き合わせて弾く
   if (
@@ -155,7 +167,7 @@ export const parseRetryAfterMs = (
     parsed.getUTCDate() !== day ||
     parsed.getUTCHours() !== hour ||
     parsed.getUTCMinutes() !== minute ||
-    parsed.getUTCSeconds() !== second
+    parsed.getUTCSeconds() !== checkedSecond
   ) {
     return undefined
   }

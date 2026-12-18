@@ -65,6 +65,25 @@ describe(`リトライの待ち時間`, () => {
       parseRetryAfterMs('Wednesday, 21-Oct-15 07:28:03 GMT', now),
       3000,
     )
+    // RFC 850 の 2 桁年は固定窓ではなく現在時刻基準で解決する
+    // （2026 年時点の 50 は 1950 年ではなく 2050 年、94 は 1994 年）
+    const now2026 = Date.UTC(2026, 11, 18)
+    assert.strictEqual(
+      parseRetryAfterMs('Saturday, 01-Jan-50 00:00:00 GMT', now2026),
+      Date.UTC(2050, 0, 1) - now2026,
+    )
+    assert.strictEqual(
+      parseRetryAfterMs('Sunday, 06-Nov-94 08:49:37 GMT', now2026),
+      0,
+    )
+    // 閏秒（秒 60）も有効な HTTP-date として受け付ける
+    assert.strictEqual(
+      parseRetryAfterMs(
+        'Tue, 30 Jun 2015 23:59:60 GMT',
+        Date.UTC(2015, 5, 30, 23, 59, 59),
+      ),
+      1000,
+    )
   })
 
   test(`Retry-After が長すぎる場合は上限で打ち切る`, () => {
