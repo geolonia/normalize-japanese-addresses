@@ -207,11 +207,25 @@ describe(`basic tests`, () => {
   })
 
   test('町丁目に続く番地の区切りとして「の」「ノ」を扱う', async () => {
-    for (const suffix of ['ノ2-3', 'の二番三号']) {
+    for (const suffix of ['ノ2-3', 'の二番三号', 'の 二番三号']) {
       const res = await normalize(`東京都文京区小石川1丁目${suffix}`)
       assert.strictEqual(res.town, '小石川一丁目')
       assert.strictEqual(res.addr, '2-3')
       assert.strictEqual(res.other, '')
+    }
+  })
+
+  test('町丁目の区切りと番地の間の空白やハイフンを許容する', async () => {
+    for (const [suffix, other] of [
+      ['の 2', '2'],
+      ['の-2', '-2'],
+      ['ノ ー2', '-2'],
+    ]) {
+      const res = await normalize(`東京都文京区小石川1丁目${suffix}`, {
+        level: 3,
+      })
+      assert.strictEqual(res.town, '小石川一丁目')
+      assert.strictEqual(res.other, other)
     }
   })
 
