@@ -605,7 +605,7 @@ export const getTownRegexPatterns = async (
                     : undefined
                   const value = Number(digits)
                   let kanjiAlternative = ''
-                  if (Number.isSafeInteger(value) && String(value) === digits) {
+                  if (Number.isSafeInteger(value)) {
                     const kanji = number2kanji(value)
                     // 異なる助数詞には漢数字の候補を広げない。
                     if (kanji2number(kanji) === value) {
