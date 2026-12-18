@@ -634,20 +634,26 @@ export const getTownRegexPatterns = async (
                     patterns.push('一')
                     patterns.push('1')
                     patterns.push('１')
+                  } else if (/^[0-9０-９]+$/.test(numeral)) {
+                    // 混在する全角・半角数字も、数字列全体を正規化する。
+                    const normalizedDigits = zen2han(numeral)
+                    const value = Number(normalizedDigits)
+                    patterns.push(
+                      Number.isSafeInteger(value)
+                        ? String(value)
+                        : normalizedDigits,
+                    )
                   } else {
                     const num = match
                       .replace(/([一二三四五六七八九十]+)/g, (match) => {
                         return kan2num(match)
-                      })
-                      .replace(/([１２３４５６７８９０]+)/g, (match) => {
-                        return kanji2number(match).toString()
                       })
                       .replace(
                         /(丁目?|番(町|丁)|条|軒|線|(の|ノ)町|地割|号)/,
                         '',
                       )
 
-                    patterns.push(num.toString()) // 半角アラビア数字
+                    patterns.push(num) // 半角アラビア数字
                   }
 
                   // 以下の正規表現は、上のよく似た正規表現とは違うことに注意！
