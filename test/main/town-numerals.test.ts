@@ -43,6 +43,8 @@ test('matches kanji input against numeric town names without changing the return
       { machiaza_id: '0002000', oaza_cho: '北1０条西' },
       { machiaza_id: '0004000', oaza_cho: '北1０２3条西' },
       { machiaza_id: '0005000', oaza_cho: '北0１条東' },
+      { machiaza_id: '0006000', oaza_cho: '北0条南' },
+      { machiaza_id: '0007000', oaza_cho: '北00条北' },
       { machiaza_id: '0003000', oaza_cho: '豊平' },
     ],
   }
@@ -63,6 +65,9 @@ test('matches kanji input against numeric town names without changing the return
       ['北1023条西', '北1０２3条西', '0004000'],
       ['北01条東', '北0１条東', '0005000'],
       ['北1条東', '北0１条東', '0005000'],
+      ['北一条東', '北0１条東', '0005000'],
+      ['北〇条南', '北0条南', '0006000'],
+      ['北〇条北', '北00条北', '0007000'],
     ]) {
       const result = await normalize(`北海道札幌市豊平区${input}`, { level: 3 })
       assert.equal(result.level, 3, input)
