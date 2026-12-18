@@ -84,6 +84,21 @@ describe(`リトライの待ち時間`, () => {
       ),
       1000,
     )
+    // 50 年の境界は年月日時刻全体で判定する（ちょうど 50 年後は未来の
+    // まま、1 日でも超えれば 100 年戻す）
+    assert.strictEqual(
+      parseRetryAfterMs('Friday, 18-Dec-76 00:00:00 GMT', now2026),
+      Date.UTC(2076, 11, 18) - now2026,
+    )
+    assert.strictEqual(
+      parseRetryAfterMs('Sunday, 19-Dec-76 00:00:00 GMT', now2026),
+      0,
+    )
+    // 秒 60 は 23:59:60 UTC の場合だけ閏秒として受け付ける
+    assert.strictEqual(
+      parseRetryAfterMs('Tue, 30 Jun 2015 12:00:60 GMT', now),
+      undefined,
+    )
   })
 
   test(`Retry-After が長すぎる場合は上限で打ち切る`, () => {

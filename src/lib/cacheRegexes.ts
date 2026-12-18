@@ -111,6 +111,7 @@ export const parseRetryAfterMs = (
   )
   let day: number, mon: number, year: number
   let hour: number, minute: number, second: number
+  let twoDigitYear = false
   if (imf) {
     ;[, day, mon, year, hour, minute, second] = [
       imf[0],
@@ -122,6 +123,7 @@ export const parseRetryAfterMs = (
       Number(imf[6]),
     ]
   } else if (rfc850) {
+    twoDigitYear = true
     const yy = Number(rfc850[3])
     // RFC 9110 §5.6.7: 2 桁年は、50 年を超えて未来になる場合に
     // 同じ下 2 桁の直近の過去年として解釈する。固定窓にすると
@@ -151,25 +153,51 @@ export const parseRetryAfterMs = (
   } else {
     return undefined
   }
-  // 閏秒（秒 60）は RFC 9110 で有効な時刻だが Date.UTC は翌分へ
-  // 繰り上げてしまうため、59 秒として検証し結果に 1000ms を加える
-  const leapSecond = second === 60
+  // 閏秒（秒 60）は UTC の一日の最後の秒（23:59:60）にだけ挿入される。
+  // それ以外の秒 60 は実在しない時刻として弾く。Date.UTC は 23:59:60 を
+  // 翌日へ繰り上げてしまうため、59 秒として検証し結果に 1000ms を加える
+  const leapSecond = second === 60 && hour === 23 && minute === 59
   const checkedSecond = leapSecond ? 59 : second
-  const date =
-    Date.UTC(year, mon, day, hour, minute, checkedSecond) +
-    (leapSecond ? 1000 : 0)
-  const parsed = new Date(Date.UTC(year, mon, day, hour, minute, checkedSecond))
+  const build = (y: number) =>
+    Date.UTC(y, mon, day, hour, minute, checkedSecond) + (leapSecond ? 1000 : 0)
   // 2 月 31 日のような実在しない日付や範囲外の時刻は、Date.UTC が
   // 翌月・翌日へ繰り上げてしまうため、組み立て結果と突き合わせて弾く
-  if (
-    parsed.getUTCFullYear() !== year ||
-    parsed.getUTCMonth() !== mon ||
-    parsed.getUTCDate() !== day ||
-    parsed.getUTCHours() !== hour ||
-    parsed.getUTCMinutes() !== minute ||
-    parsed.getUTCSeconds() !== checkedSecond
-  ) {
+  const isRealDate = (y: number) => {
+    const parsed = new Date(Date.UTC(y, mon, day, hour, minute, checkedSecond))
+    return (
+      parsed.getUTCFullYear() === y &&
+      parsed.getUTCMonth() === mon &&
+      parsed.getUTCDate() === day &&
+      parsed.getUTCHours() === hour &&
+      parsed.getUTCMinutes() === minute &&
+      parsed.getUTCSeconds() === checkedSecond
+    )
+  }
+  if (!isRealDate(year)) {
     return undefined
+  }
+  let date = build(year)
+  if (twoDigitYear) {
+    // RFC 9110 §5.6.7 の 50 年判定は年だけでなく日時全体で行う。
+    // 現在時刻からちょうど 50 年後の日時は未来のまま、それを超える
+    // 候補だけ 100 年戻す（例: 2026-12-18 時点の 19-Dec-76 は 1976 年）
+    const nowDate = new Date(now)
+    const boundary = Date.UTC(
+      nowDate.getUTCFullYear() + 50,
+      nowDate.getUTCMonth(),
+      nowDate.getUTCDate(),
+      nowDate.getUTCHours(),
+      nowDate.getUTCMinutes(),
+      nowDate.getUTCSeconds(),
+      nowDate.getUTCMilliseconds(),
+    )
+    if (date > boundary) {
+      year -= 100
+      if (!isRealDate(year)) {
+        return undefined
+      }
+      date = build(year)
+    }
   }
   return Math.max(0, date - now)
 }
