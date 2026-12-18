@@ -41,6 +41,7 @@ test('matches kanji input against numeric town names without changing the return
     data: [
       { machiaza_id: '0001000', oaza_cho: '豊平４条', chome: '１丁目' },
       { machiaza_id: '0002000', oaza_cho: '北1０条西' },
+      { machiaza_id: '0004000', oaza_cho: '北1０２3条西' },
       { machiaza_id: '0003000', oaza_cho: '豊平' },
     ],
   }
@@ -57,6 +58,8 @@ test('matches kanji input against numeric town names without changing the return
       ['豊平４条１丁目', '豊平４条１丁目', '0001000'],
       ['北十条西', '北1０条西', '0002000'],
       ['北10条西', '北1０条西', '0002000'],
+      ['北千二十三条西', '北1０２3条西', '0004000'],
+      ['北1023条西', '北1０２3条西', '0004000'],
     ]) {
       const result = await normalize(`北海道札幌市豊平区${input}`, { level: 3 })
       assert.equal(result.level, 3, input)
@@ -70,6 +73,12 @@ test('matches kanji input against numeric town names without changing the return
     })
     assert.equal(wrongCounter.level, 2)
     assert.equal(wrongCounter.metadata.machiAza, undefined)
+
+    const wrongMixedDigits = await normalize('北海道札幌市豊平区北123条西', {
+      level: 3,
+    })
+    assert.equal(wrongMixedDigits.level, 2)
+    assert.equal(wrongMixedDigits.metadata.machiAza, undefined)
   } finally {
     config.japaneseAddressesApi = endpoint
     await rm(dir, { recursive: true, force: true })
