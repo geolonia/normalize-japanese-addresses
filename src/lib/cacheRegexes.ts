@@ -832,9 +832,18 @@ export const getTownRegexPatterns = async (
                 },
               ),
           )
+          // 「町」を省略したエイリアス (例: 山の手町 → 山の手) は、
+          // 直後に別の町名が続く入力にはマッチさせない。
+          // 例: 「山の手新町」は「山の手町」の省略表記ではなく別の町名であり、
+          // エイリアスに寄せると town が「山の手町」、other が「新町」になってしまう。
+          // 住所データにその町名があれば、より長い名前が先にマッチするので影響しない。
+          const aliasGuard =
+            'originalTown' in town
+              ? '(?![^0-9０-９\\-－﹣−‐⁃‑‒–—﹘―⎯⏤ーｰ─━\\s]{1,4}町)'
+              : ''
           patterns.push([
             'originalTown' in town ? town.originalTown : town,
-            pattern,
+            pattern + aliasGuard,
           ])
         }
 
