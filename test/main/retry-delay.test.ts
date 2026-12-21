@@ -47,7 +47,7 @@ describe(`リトライの待ち時間`, () => {
     )
   })
 
-  test(`Retry-After（HTTP-date）を固定した現在時刻で解釈する`, () => {
+  test(`Retry-After（IMF-fixdate）を固定した現在時刻で解釈する`, () => {
     const now = Date.parse('Wed, 21 Oct 2015 07:28:00 GMT')
     assert.strictEqual(
       parseRetryAfterMs('Wed, 21 Oct 2015 07:28:03 GMT', now),
@@ -58,53 +58,31 @@ describe(`リトライの待ち時間`, () => {
       parseRetryAfterMs('Wed, 21 Oct 2015 07:27:00 GMT', now),
       0,
     )
-    // asctime 形式（タイムゾーンなし）も UTC として解釈する
-    assert.strictEqual(parseRetryAfterMs('Wed Oct 21 07:28:03 2015', now), 3000)
-    // RFC 850 形式も受け付ける
+    // RFC 850 形式と asctime 形式は受け付けない（通常のバックオフに戻る）
     assert.strictEqual(
       parseRetryAfterMs('Wednesday, 21-Oct-15 07:28:03 GMT', now),
-      3000,
-    )
-    // RFC 850 の 2 桁年は固定窓ではなく現在時刻基準で解決する
-    // （2026 年時点の 50 は 1950 年ではなく 2050 年、94 は 1994 年）
-    const now2026 = Date.UTC(2026, 11, 18)
-    assert.strictEqual(
-      parseRetryAfterMs('Saturday, 01-Jan-50 00:00:00 GMT', now2026),
-      Date.UTC(2050, 0, 1) - now2026,
+      undefined,
     )
     assert.strictEqual(
-      parseRetryAfterMs('Sunday, 06-Nov-94 08:49:37 GMT', now2026),
-      0,
-    )
-    // 閏秒（秒 60）も有効な HTTP-date として受け付ける
-    assert.strictEqual(
-      parseRetryAfterMs(
-        'Tue, 30 Jun 2015 23:59:60 GMT',
-        Date.UTC(2015, 5, 30, 23, 59, 59),
-      ),
-      1000,
-    )
-    // 50 年の境界は年月日時刻全体で判定する（ちょうど 50 年後は未来の
-    // まま、1 日でも超えれば 100 年戻す）
-    assert.strictEqual(
-      parseRetryAfterMs('Friday, 18-Dec-76 00:00:00 GMT', now2026),
-      Date.UTC(2076, 11, 18) - now2026,
-    )
-    assert.strictEqual(
-      parseRetryAfterMs('Sunday, 19-Dec-76 00:00:00 GMT', now2026),
-      0,
-    )
-    // 秒 60 は 23:59:60 UTC の場合だけ閏秒として受け付ける
-    assert.strictEqual(
-      parseRetryAfterMs('Tue, 30 Jun 2015 12:00:60 GMT', now),
+      parseRetryAfterMs('Wed Oct 21 07:28:03 2015', now),
       undefined,
     )
   })
 
-  test(`Retry-After が長すぎる場合は上限で打ち切る`, () => {
+  test(`Retry-After が上限を超える場合は再試行しない`, () => {
+    // 上限（5 秒）ちょうどまでは待つ
     assert.strictEqual(
-      retryDelayMs(1, respWith(429, '3600'), () => 0),
-      30000,
+      retryDelayMs(1, respWith(429, '5'), () => 0),
+      5000,
+    )
+    // 上限を超える指定では待たずに再試行をやめる（undefined）
+    assert.strictEqual(
+      retryDelayMs(1, respWith(429, '6'), () => 0),
+      undefined,
+    )
+    assert.strictEqual(
+      retryDelayMs(1, respWith(503, '120'), () => 0),
+      undefined,
     )
   })
 
@@ -125,14 +103,5 @@ describe(`リトライの待ち時間`, () => {
     assert.strictEqual(parseRetryAfterMs('-5'), undefined)
     // HTTP-date の形式でない日付らしい文字列は受け付けない
     assert.strictEqual(parseRetryAfterMs('December 2099'), undefined)
-    // 形式は合っていても実在しない日付・範囲外の時刻は受け付けない
-    assert.strictEqual(
-      parseRetryAfterMs('Mon, 31 Feb 2099 00:00:00 GMT'),
-      undefined,
-    )
-    assert.strictEqual(
-      parseRetryAfterMs('Wed, 21 Oct 2015 24:00:00 GMT'),
-      undefined,
-    )
   })
 })

@@ -48,8 +48,8 @@ const cache = new LRUCache({
 /** 初回の要求を含めた試行回数の上限 */
 const MAX_FETCH_ATTEMPTS = 3
 const FETCH_RETRY_BASE_DELAY_MS = 100
-/** `Retry-After` を尊重する場合の待ち時間の上限 */
-const MAX_RETRY_AFTER_MS = 30_000
+/** `Retry-After` を尊重して待つ上限。これを超える指定では再試行しない */
+const MAX_RETRY_AFTER_MS = 5_000
 /** サーバー側の一過性の不調とは限らないが、時間を置けば解決しうるもの */
 const RETRYABLE_CLIENT_STATUS = new Set([408, 425, 429])
 
@@ -57,149 +57,31 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /**
  * `Retry-After` ヘッダーの値をミリ秒に変換する。
- * 秒数と HTTP-date の両形式を受け付け、解釈できない場合は undefined を返す。
+ * 秒数と IMF-fixdate 形式の HTTP-date を受け付け、解釈できない場合は
+ * undefined を返す。
+ *
+ * @remarks
+ * RFC 9110 §5.6.7 では送信側は HTTP-date を IMF-fixdate 形式で生成しなければ
+ * ならない (MUST)。RFC 850 形式と asctime 形式は古い実装との互換のための
+ * 形式であり、解釈できなくても通常のバックオフに戻るだけで害がないため、
+ * 受け付けない。IMF-fixdate は `Date.prototype.toUTCString()` が出す形式
+ * なので `Date.parse` で読める。
  *
  * @internal テスト用に export している
  */
+const IMF_FIXDATE =
+  /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/
+
 export const parseRetryAfterMs = (
   value: string | null | undefined,
   now: number = Date.now(),
 ): number | undefined => {
-  if (!value) {
-    return undefined
-  }
-  const trimmed = value.trim()
-  if (/^\d+$/.test(trimmed)) {
-    return Number(trimmed) * 1000
-  }
-  // Date.parse は '-5' や 'December 2099' のような文字列まで解釈して
-  // しまうため、RFC 9110 の HTTP-date 3 形式（IMF-fixdate / RFC 850 /
-  // asctime）に一致するものだけを受け付ける。asctime 形式には
-  // タイムゾーンが無いが RFC 9110 では UTC として扱うため、
-  // Date.parse（ローカル時刻として解釈する）には渡さず、
-  // 3 形式とも UTC で組み立てる
-  const months: Record<string, number> = {
-    Jan: 0,
-    Feb: 1,
-    Mar: 2,
-    Apr: 3,
-    May: 4,
-    Jun: 5,
-    Jul: 6,
-    Aug: 7,
-    Sep: 8,
-    Oct: 9,
-    Nov: 10,
-    Dec: 11,
-  }
-  const month = '(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)'
-  const time = '(\\d{2}):(\\d{2}):(\\d{2})'
-  const imf = trimmed.match(
-    new RegExp(
-      `^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), (\\d{2}) ${month} (\\d{4}) ${time} GMT$`,
-    ),
-  )
-  const rfc850 = trimmed.match(
-    new RegExp(
-      `^(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), (\\d{2})-${month}-(\\d{2}) ${time} GMT$`,
-    ),
-  )
-  const asctime = trimmed.match(
-    new RegExp(
-      `^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) ${month} ([ \\d]\\d) ${time} (\\d{4})$`,
-    ),
-  )
-  let day: number, mon: number, year: number
-  let hour: number, minute: number, second: number
-  let twoDigitYear = false
-  if (imf) {
-    ;[, day, mon, year, hour, minute, second] = [
-      imf[0],
-      Number(imf[1]),
-      months[imf[2]],
-      Number(imf[3]),
-      Number(imf[4]),
-      Number(imf[5]),
-      Number(imf[6]),
-    ]
-  } else if (rfc850) {
-    twoDigitYear = true
-    const yy = Number(rfc850[3])
-    // RFC 9110 §5.6.7: 2 桁年は、50 年を超えて未来になる場合に
-    // 同じ下 2 桁の直近の過去年として解釈する。固定窓にすると
-    // 窓の境界を過ぎた時点で未来の日付を過去に読み違えるため、
-    // 現在時刻を基準に解決する
-    const nowYear = new Date(now).getUTCFullYear()
-    const resolvedYear = Math.floor((nowYear + 50 - yy) / 100) * 100 + yy
-    ;[, day, mon, year, hour, minute, second] = [
-      rfc850[0],
-      Number(rfc850[1]),
-      months[rfc850[2]],
-      resolvedYear,
-      Number(rfc850[4]),
-      Number(rfc850[5]),
-      Number(rfc850[6]),
-    ]
-  } else if (asctime) {
-    ;[, mon, day, hour, minute, second, year] = [
-      asctime[0],
-      months[asctime[1]],
-      Number(asctime[2]),
-      Number(asctime[3]),
-      Number(asctime[4]),
-      Number(asctime[5]),
-      Number(asctime[6]),
-    ]
-  } else {
-    return undefined
-  }
-  // 閏秒（秒 60）は UTC の一日の最後の秒（23:59:60）にだけ挿入される。
-  // それ以外の秒 60 は実在しない時刻として弾く。Date.UTC は 23:59:60 を
-  // 翌日へ繰り上げてしまうため、59 秒として検証し結果に 1000ms を加える
-  const leapSecond = second === 60 && hour === 23 && minute === 59
-  const checkedSecond = leapSecond ? 59 : second
-  const build = (y: number) =>
-    Date.UTC(y, mon, day, hour, minute, checkedSecond) + (leapSecond ? 1000 : 0)
-  // 2 月 31 日のような実在しない日付や範囲外の時刻は、Date.UTC が
-  // 翌月・翌日へ繰り上げてしまうため、組み立て結果と突き合わせて弾く
-  const isRealDate = (y: number) => {
-    const parsed = new Date(Date.UTC(y, mon, day, hour, minute, checkedSecond))
-    return (
-      parsed.getUTCFullYear() === y &&
-      parsed.getUTCMonth() === mon &&
-      parsed.getUTCDate() === day &&
-      parsed.getUTCHours() === hour &&
-      parsed.getUTCMinutes() === minute &&
-      parsed.getUTCSeconds() === checkedSecond
-    )
-  }
-  if (!isRealDate(year)) {
-    return undefined
-  }
-  let date = build(year)
-  if (twoDigitYear) {
-    // RFC 9110 §5.6.7 の 50 年判定は年だけでなく日時全体で行う。
-    // 現在時刻からちょうど 50 年後の日時は未来のまま、それを超える
-    // 候補だけ 100 年戻す（例: 2026-12-18 時点の 19-Dec-76 は 1976 年）
-    const nowDate = new Date(now)
-    const boundary = Date.UTC(
-      nowDate.getUTCFullYear() + 50,
-      nowDate.getUTCMonth(),
-      nowDate.getUTCDate(),
-      nowDate.getUTCHours(),
-      nowDate.getUTCMinutes(),
-      nowDate.getUTCSeconds(),
-      nowDate.getUTCMilliseconds(),
-    )
-    if (date > boundary) {
-      year -= 100
-      if (!isRealDate(year)) {
-        return undefined
-      }
-      date = build(year)
-    }
-  }
-  return Math.max(0, date - now)
+  const v = value?.trim()
+  if (!v) return undefined
+  if (/^\d+$/.test(v)) return Number(v) * 1000
+  if (!IMF_FIXDATE.test(v)) return undefined
+  const t = Date.parse(v)
+  return Number.isNaN(t) ? undefined : Math.max(0, t - now)
 }
 
 /**
@@ -210,8 +92,11 @@ export const parseRetryAfterMs = (
  * タイミングで再送してしまうため、equal jitter（上限の半分を固定、
  * 残り半分を乱数）でばらけさせる。429 / 503 に `Retry-After` が
  * 付いている場合はその値を下限として jitter 分を上乗せする
- * （下限ちょうどに揃うと分散が消えるため）。極端に長い指定で
- * 固まらないよう上限を設けるが、上限に達した場合は分散しない。
+ * （下限ちょうどに揃うと分散が消えるため）。ただし 1 回の
+ * `normalize()` は都道府県・市区町村・住居表示を順に取得するため、
+ * 待ちが積み重なると全体で数分になりうる。上限を超える指定では
+ * ライブラリの中で待ち続けず、undefined を返して再試行をやめ、
+ * エラーを呼び出し側に返す。
  *
  * @internal テスト用に export している
  */
@@ -219,17 +104,17 @@ export const retryDelayMs = (
   attempt: number,
   resp?: FetchResponseLike,
   random: () => number = Math.random,
-): number => {
+): number | undefined => {
   const cap = FETCH_RETRY_BASE_DELAY_MS * 2 ** (attempt - 1)
   const jitter = (random() * cap) / 2
   const jittered = cap / 2 + jitter
   if (resp && (resp.status === 429 || resp.status === 503)) {
     const retryAfter = parseRetryAfterMs(resp.headers?.get('retry-after'))
     if (typeof retryAfter !== 'undefined') {
-      return Math.min(
-        MAX_RETRY_AFTER_MS,
-        Math.max(jittered, retryAfter + jitter),
-      )
+      if (retryAfter > MAX_RETRY_AFTER_MS) {
+        return undefined
+      }
+      return Math.max(jittered, retryAfter + jitter)
     }
   }
   return jittered
@@ -371,7 +256,7 @@ async function fetchWithRetry<T>(
       if (attempt === MAX_FETCH_ATTEMPTS || !isRetryableError(e)) {
         throw fetchError(input, lastDetail, e)
       }
-      await sleep(retryDelayMs(attempt))
+      await sleep(retryDelayMs(attempt) ?? 0)
       continue
     }
 
@@ -388,7 +273,7 @@ async function fetchWithRetry<T>(
         if (attempt === MAX_FETCH_ATTEMPTS) {
           break
         }
-        await sleep(retryDelayMs(attempt))
+        await sleep(retryDelayMs(attempt) ?? 0)
         continue
       }
     }
@@ -402,7 +287,17 @@ async function fetchWithRetry<T>(
     if (attempt === MAX_FETCH_ATTEMPTS || !retryable) {
       break
     }
-    await sleep(retryDelayMs(attempt, resp))
+    const delay = retryDelayMs(attempt, resp)
+    if (typeof delay === 'undefined') {
+      // Retry-After が長すぎる場合は待たずに再試行をやめ、指定された
+      // 待ち時間を添えてエラーを呼び出し側に返す
+      const retryAfter = resp.headers?.get('retry-after')
+      if (retryAfter) {
+        lastDetail = lastDetail.replace(/\)$/, `, Retry-After: ${retryAfter})`)
+      }
+      break
+    }
+    await sleep(delay)
   }
 
   throw fetchError(input, lastDetail, lastCause)
