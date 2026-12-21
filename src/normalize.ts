@@ -148,6 +148,13 @@ const defaultOption = {
   level: 8,
 }
 
+const blockNumberDigits = '[0-9〇一二三四五六七八九十百千]'
+const blockNumberDash = '[-－﹣−‐⁃‑‒–—﹘―⎯⏤ーｰ─━]'
+const leadingBlockNumberSeparator = new RegExp(
+  // 空白と「番地」は建物名との境界にもなる。「番」「号」は「一番館」「1号館」と区別する。
+  String.raw`^[のノ](?=\s*${blockNumberDash}?${blockNumberDigits}+(?:\s|$|番地|(?:${blockNumberDash}|の)\s*${blockNumberDigits}|番(?=\s|$|${blockNumberDigits}|(?:${blockNumberDash}|の)\s*${blockNumberDigits})|号(?=\s|$)|丁目?(?=\s|$|${blockNumberDash}|${blockNumberDigits})))`,
+)
+
 const normalizeTownName = async (
   input: string,
   pref: SinglePrefecture,
@@ -349,7 +356,8 @@ export const normalize: Normalizer = async (
     if (town) {
       other = other
         .replace(/^-/, '')
-        .replace(/^(の|ノ)/, '')
+        // 「ノ一番館」などは残し、番地と判断できる場合だけ区切りを除く。
+        .replace(leadingBlockNumberSeparator, '')
         // 丁目を持たない町丁目に対して「2丁目2番地」「2丁2番地」のように、本来の街区符号を
         // 「丁目」（または「目」を省略した「丁」）で表記しているケースがある。この場合は「丁目」を区切りとして扱う。
         .replace(
