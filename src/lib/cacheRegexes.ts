@@ -52,10 +52,77 @@ const cache = new LRUCache({
 /** 初回の要求を含めた試行回数の上限 */
 const MAX_FETCH_ATTEMPTS = 3
 const FETCH_RETRY_BASE_DELAY_MS = 100
+/** `Retry-After` を尊重して待つ上限。これを超える指定では再試行しない */
+const MAX_RETRY_AFTER_MS = 5_000
 /** サーバー側の一過性の不調とは限らないが、時間を置けば解決しうるもの */
 const RETRYABLE_CLIENT_STATUS = new Set([408, 425, 429])
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * `Retry-After` ヘッダーの値をミリ秒に変換する。
+ * 秒数と IMF-fixdate 形式の HTTP-date を受け付け、解釈できない場合は
+ * undefined を返す。
+ *
+ * @remarks
+ * RFC 9110 §5.6.7 では送信側は HTTP-date を IMF-fixdate 形式で生成しなければ
+ * ならない (MUST)。RFC 850 形式と asctime 形式は古い実装との互換のための
+ * 形式であり、解釈できなくても通常のバックオフに戻るだけで害がないため、
+ * 受け付けない。IMF-fixdate は `Date.prototype.toUTCString()` が出す形式
+ * なので `Date.parse` で読める。
+ *
+ * @internal テスト用に export している
+ */
+const IMF_FIXDATE =
+  /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/
+
+export const parseRetryAfterMs = (
+  value: string | null | undefined,
+  now: number = Date.now(),
+): number | undefined => {
+  const v = value?.trim()
+  if (!v) return undefined
+  if (/^\d+$/.test(v)) return Number(v) * 1000
+  if (!IMF_FIXDATE.test(v)) return undefined
+  const t = Date.parse(v)
+  return Number.isNaN(t) ? undefined : Math.max(0, t - now)
+}
+
+/**
+ * 次の試行までの待ち時間を決める。
+ *
+ * @remarks
+ * 固定のバックオフだと、並列に呼ばれている全ワーカーが揃って同じ
+ * タイミングで再送してしまうため、equal jitter（上限の半分を固定、
+ * 残り半分を乱数）でばらけさせる。429 / 503 に `Retry-After` が
+ * 付いている場合はその値を下限として jitter 分を上乗せする
+ * （下限ちょうどに揃うと分散が消えるため）。ただし 1 回の
+ * `normalize()` は都道府県・市区町村・住居表示を順に取得するため、
+ * 待ちが積み重なると全体で数分になりうる。上限を超える指定では
+ * ライブラリの中で待ち続けず、undefined を返して再試行をやめ、
+ * エラーを呼び出し側に返す。
+ *
+ * @internal テスト用に export している
+ */
+export const retryDelayMs = (
+  attempt: number,
+  resp?: FetchResponseLike,
+  random: () => number = Math.random,
+): number | undefined => {
+  const cap = FETCH_RETRY_BASE_DELAY_MS * 2 ** (attempt - 1)
+  const jitter = (random() * cap) / 2
+  const jittered = cap / 2 + jitter
+  if (resp && (resp.status === 429 || resp.status === 503)) {
+    const retryAfter = parseRetryAfterMs(resp.headers?.get('retry-after'))
+    if (typeof retryAfter !== 'undefined') {
+      if (retryAfter > MAX_RETRY_AFTER_MS) {
+        return undefined
+      }
+      return Math.max(jittered, retryAfter + jitter)
+    }
+  }
+  return jittered
+}
 
 const isRetryableStatus = (status: number | undefined) => {
   // ステータスコードを返さない実装では一過性かどうかを区別できないため、再試行する
@@ -193,7 +260,7 @@ async function fetchWithRetry<T>(
       if (attempt === MAX_FETCH_ATTEMPTS || !isRetryableError(e)) {
         throw fetchError(input, lastDetail, e)
       }
-      await sleep(FETCH_RETRY_BASE_DELAY_MS * 2 ** (attempt - 1))
+      await sleep(retryDelayMs(attempt) ?? 0)
       continue
     }
 
@@ -210,7 +277,7 @@ async function fetchWithRetry<T>(
         if (attempt === MAX_FETCH_ATTEMPTS) {
           break
         }
-        await sleep(FETCH_RETRY_BASE_DELAY_MS * 2 ** (attempt - 1))
+        await sleep(retryDelayMs(attempt) ?? 0)
         continue
       }
     }
@@ -224,7 +291,17 @@ async function fetchWithRetry<T>(
     if (attempt === MAX_FETCH_ATTEMPTS || !retryable) {
       break
     }
-    await sleep(FETCH_RETRY_BASE_DELAY_MS * 2 ** (attempt - 1))
+    const delay = retryDelayMs(attempt, resp)
+    if (typeof delay === 'undefined') {
+      // Retry-After が長すぎる場合は待たずに再試行をやめ、指定された
+      // 待ち時間を添えてエラーを呼び出し側に返す
+      const retryAfter = resp.headers?.get('retry-after')
+      if (retryAfter) {
+        lastDetail = lastDetail.replace(/\)$/, `, Retry-After: ${retryAfter})`)
+      }
+      break
+    }
+    await sleep(delay)
   }
 
   throw fetchError(input, lastDetail, lastCause)
