@@ -55,7 +55,7 @@ describe(`API stored in filesystem`, () => {
   test(`用意されていないエリアはエラーになる`, async () => {
     // try / catch で書くと、例外が投げられなくても素通りで pass してしまう
     await assert.rejects(
-      () => normalize('東京都千代田区'),
+      () => normalize('東京都千代田区千代田1'),
       (e: Error & { code?: string }) => {
         assert.strictEqual(e.code, 'ENOENT')
         return true

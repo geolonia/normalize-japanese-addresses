@@ -502,6 +502,18 @@ export const getChiban = async (
   return parsed
 }
 
+// 「字町」（大字）や「ニ」＋「字町」（小字）のように、大字・丁目・小字のどれかが町を省くと
+// 空か「字」「大字」だけになるか。正規表現では字が省略可能なため、町を省いた別名が
+// 空文字や大字名だけに一致してしまう (#260)。
+// 「十文字町」のように字が名前の一部の場合は、町を省いても「十文字」が残るので対象外。
+const losesWholeComponent = (town: SingleMachiAza) =>
+  [town.oaza_cho, town.chome, town.koaza]
+    .filter((part): part is string => !!part)
+    .some((part, i) =>
+      // machiAzaName と同じく、名前の冒頭の「町」は省かない
+      /^(大?字)?$/.test(part.replace(i === 0 ? /(?!^町)町/g : /町/g, '')),
+    )
+
 // 十六町 のように漢数字と町が連結しているか
 const isKanjiNumberFollewedByCho = (targetTownName: string) => {
   const xCho = targetTownName.match(/.町/g)
@@ -552,6 +564,7 @@ export const getTownRegexPatterns = async (
         if (originalTown.indexOf('町') === -1) continue
         const townAbbr = originalTown.replace(/(?!^町)町/g, '') // NOTE: 冒頭の「町」は明らかに省略するべきではないので、除外
         if (
+          !losesWholeComponent(town) &&
           !isKyoto && // 京都は通り名削除の処理があるため、意図しないマッチになるケースがある。これを除く
           !townSet.has(townAbbr) &&
           !townSet.has(`大字${townAbbr}`) && // 大字は省略されるため、大字〇〇と〇〇町がコンフリクトする。このケースを除外
