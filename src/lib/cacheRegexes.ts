@@ -510,6 +510,12 @@ const isKanjiNumberFollewedByCho = (targetTownName: string) => {
   return kanjiNumbers.length > 0
 }
 
+// 横棒の表記揺れと「大字」「字」の省略を、照合パターンと衝突判定で同じように扱う。
+const normalizeTownNameForPattern = (name: string) =>
+  name
+    .replace(/[-－﹣−‐⁃‑‒–—﹘―⎯⏤ーｰ─━]/g, '[-－﹣−‐⁃‑‒–—﹘―⎯⏤ーｰ─━]')
+    .replace(/大?字/g, '(大?字)?')
+
 export const getTownRegexPatterns = async (
   pref: SinglePrefecture,
   city: SingleCity,
@@ -635,20 +641,13 @@ export const getTownRegexPatterns = async (
       }
 
       const exactTownNames = new Set(
-        towns.map((town) =>
-          machiAzaName(town)
-            .replace(/[-－﹣−‐⁃‑‒–—﹘―⎯⏤ーｰ─━]/g, '[-－﹣−‐⁃‑‒–—﹘―⎯⏤ーｰ─━]')
-            .replace(/大?字/g, '(大?字)?'),
-        ),
+        towns.map((town) => normalizeTownNameForPattern(machiAzaName(town))),
       )
 
       for (const town of towns) {
         {
           const pattern = toRegexPattern(
-            machiAzaName(town)
-              // 横棒を含む場合（流通センター、など）に対応
-              .replace(/[-－﹣−‐⁃‑‒–—﹘―⎯⏤ーｰ─━]/g, '[-－﹣−‐⁃‑‒–—﹘―⎯⏤ーｰ─━]')
-              .replace(/大?字/g, '(大?字)?')
+            normalizeTownNameForPattern(machiAzaName(town))
               // 以下住所マスターの町丁目に含まれる数字を正規表現に変換する
               // ABR データに含まれる算用数字にも漢数字の入力を許容する
               .replace(
